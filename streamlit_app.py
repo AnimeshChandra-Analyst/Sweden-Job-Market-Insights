@@ -45,24 +45,71 @@ def get_snowflake_connection():
 conn = get_snowflake_connection()
 df = pd.read_sql("SELECT * FROM FCT_JOB_SKILLS", conn)
 
+# Normalise city names to merge case duplicates (e.g. 'SOLNA' → 'Solna')
+df["CITY"] = df["CITY"].str.title()
+
+df["PUBLISHED_DATE"] = pd.to_datetime(df["PUBLISHED_DATE"])
+
 SKILL_COLS = sorted([c for c in df.columns if c.startswith("HAS_")])
+SKILL_LABELS = {c: c.replace("HAS_", "").replace("_", " ").title() for c in SKILL_COLS}
+LABEL_TO_COL = {v: k for k, v in SKILL_LABELS.items()}
 
 # ── Sidebar filters ───────────────────────────────────────────────────────────
 st.sidebar.header("Market Filters")
+
+# City filter
 selected_cities = st.sidebar.multiselect(
     "Filter by City",
-    options=df["CITY"].unique(),
-    default=df["CITY"].unique(),
+    options=sorted(df["CITY"].unique()),
+    default=sorted(df["CITY"].unique()),
 )
+
+# Date range filter
+min_date = df["PUBLISHED_DATE"].dt.date.min()
+max_date = df["PUBLISHED_DATE"].dt.date.max()
+date_range = st.sidebar.date_input(
+    "Date Range",
+    value=(min_date, max_date),
+    min_value=min_date,
+    max_value=max_date,
+)
+
+# Skill filter (OR logic)
+selected_skill_labels = st.sidebar.multiselect(
+    "Filter by Skills",
+    options=sorted(SKILL_LABELS.values()),
+)
+
+# Remote toggle
 remote_only = st.sidebar.toggle("Show Remote Jobs Only")
 
+# ── Apply filters ─────────────────────────────────────────────────────────────
 filtered_df = df[df["CITY"].isin(selected_cities)]
+
+# Date range — guard against the widget returning a single date mid-selection
+if isinstance(date_range, (list, tuple)) and len(date_range) == 2:
+    start_date, end_date = date_range
+    filtered_df = filtered_df[
+        (filtered_df["PUBLISHED_DATE"].dt.date >= start_date)
+        & (filtered_df["PUBLISHED_DATE"].dt.date <= end_date)
+    ]
+
+# Skills (OR): keep rows where at least one selected skill is True
+if selected_skill_labels:
+    selected_cols = [LABEL_TO_COL[label] for label in selected_skill_labels]
+    filtered_df = filtered_df[filtered_df[selected_cols].any(axis=1)]
+
 if remote_only:
     filtered_df = filtered_df[filtered_df["IS_REMOTE"] == True]
 
+# ── Empty-state guard ─────────────────────────────────────────────────────────
+if filtered_df.empty:
+    st.warning("No jobs match the current filters. Try widening your selection.")
+    st.stop()
+
 # ── Key Metrics ───────────────────────────────────────────────────────────────
 cutoff_48h = date.today() - timedelta(days=2)
-new_jobs_48h = (pd.to_datetime(filtered_df["PUBLISHED_DATE"]).dt.date >= cutoff_48h).sum()
+new_jobs_48h = (filtered_df["PUBLISHED_DATE"].dt.date >= cutoff_48h).sum()
 
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("Total Jobs Found", len(filtered_df))
@@ -76,9 +123,7 @@ col1, col2 = st.columns(2)
 with col1:
     st.subheader("Top Skills in Demand")
     skill_counts = filtered_df[SKILL_COLS].sum().sort_values(ascending=False)
-    skill_counts.index = [
-        s.replace("HAS_", "").replace("_", " ").title() for s in skill_counts.index
-    ]
+    skill_counts.index = [SKILL_LABELS[c] for c in skill_counts.index]
     st.bar_chart(skill_counts)
 
 with col2:
@@ -90,8 +135,6 @@ with col2:
 st.subheader("Tech Stack Correlation Matrix")
 st.caption("How often skills appear together in the same job posting (Pearson r).")
 
-label_map = {c: c.replace("HAS_", "").replace("_", " ").title() for c in SKILL_COLS}
-
 corr_df = (
     filtered_df[SKILL_COLS]
     .astype(int)
@@ -100,8 +143,8 @@ corr_df = (
     .melt("index")
     .rename(columns={"index": "skill_x", "variable": "skill_y", "value": "correlation"})
 )
-corr_df["skill_x"] = corr_df["skill_x"].map(label_map)
-corr_df["skill_y"] = corr_df["skill_y"].map(label_map)
+corr_df["skill_x"] = corr_df["skill_x"].map(SKILL_LABELS)
+corr_df["skill_y"] = corr_df["skill_y"].map(SKILL_LABELS)
 
 base = alt.Chart(corr_df).encode(
     x=alt.X("skill_x:O", title=None, axis=alt.Axis(labelAngle=-45)),
