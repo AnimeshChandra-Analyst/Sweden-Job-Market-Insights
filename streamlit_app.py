@@ -1,3 +1,4 @@
+import base64
 import os
 from datetime import date, timedelta
 
@@ -19,12 +20,12 @@ st.title("🇸🇪 Swedish Job Market: Skill & Market Insights")
 # ── Snowflake connection ──────────────────────────────────────────────────────
 @st.cache_resource
 def get_snowflake_connection():
-    with open("snowflake_key.p8", "rb") as key_file:
-        p_key = serialization.load_pem_private_key(
-            key_file.read(),
-            password=None,
-            backend=default_backend(),
-        )
+    pem_bytes = base64.b64decode(os.environ["SNOWFLAKE_PRIVATE_KEY_B64"])
+    p_key = serialization.load_pem_private_key(
+        pem_bytes,
+        password=None,
+        backend=default_backend(),
+    )
     pkb = p_key.private_bytes(
         encoding=serialization.Encoding.DER,
         format=serialization.PrivateFormat.PKCS8,
