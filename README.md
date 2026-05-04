@@ -2,7 +2,7 @@
 
 A production-grade Modern Data Stack portfolio project demonstrating end-to-end data engineering: ingestion, transformation, AI enrichment, and BI delivery.
 
-**Stack:** Python · Snowflake · dbt · Claude AI · Power BI
+**Stack:** Python · Snowflake · dbt · Claude AI · Streamlit · GitHub Actions
 
 ---
 
@@ -30,9 +30,9 @@ AI Enrichment (scripts/ai_enrichment.py)
      and writes them back to Snowflake as AI_ENRICHED_MART
       │
       ▼
-Power BI
+Streamlit (streamlit_app.py)
   └─ Connects directly to Snowflake mart + enriched tables
-     for dashboards and executive reporting
+     to serve a live, interactive web dashboard
 ```
 
 ---
@@ -51,10 +51,19 @@ snowflake-dbt-pipeline/
 ├── scripts/
 │   ├── ingest_data.py      # CSV → Snowflake raw loader
 │   └── ai_enrichment.py    # LLM insight generation
+├── streamlit_app.py        # Interactive web dashboard
 ├── data/                   # Local CSVs (git-ignored)
 ├── requirements.txt
 └── .env                    # Secrets (git-ignored)
 ```
+
+---
+
+## Deployment
+
+The Streamlit dashboard is hosted on **Streamlit Cloud** and connects to Snowflake using a private key stored as a base64-encoded secret (`SNOWFLAKE_PRIVATE_KEY_B64`). All other credentials (`SNOWFLAKE_USER`, `SNOWFLAKE_ACCOUNT`, etc.) are set as environment variables in the Streamlit Cloud project settings.
+
+Daily data refreshes are automated via **GitHub Actions**. A scheduled workflow runs the ingestion script and dbt transformations each day, keeping the Snowflake mart tables up to date so the dashboard always reflects the latest job market data without any manual intervention.
 
 ---
 
@@ -76,4 +85,7 @@ dbt run
 
 # 5. Generate AI insights
 python scripts/ai_enrichment.py
+
+# 6. Run the dashboard locally
+streamlit run streamlit_app.py
 ```
