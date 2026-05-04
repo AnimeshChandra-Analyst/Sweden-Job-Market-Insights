@@ -1,0 +1,27 @@
+[0m20:09:26.415351 [debug] [MainThread]: Sending event: {'category': 'dbt', 'action': 'invocation', 'label': 'start', 'context': [<snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x00000202F6361550>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x00000202F3043250>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x00000202F6FDF610>]}
+
+
+============================== 20:09:26.433543 | 7f02375f-2d17-4720-9d40-543c6a1e01d2 ==============================
+[0m20:09:26.433543 [info ] [MainThread]: Running with dbt=1.11.8
+[0m20:09:26.434849 [debug] [MainThread]: running dbt with arguments {'static_parser': 'True', 'no_print': 'None', 'version_check': 'True', 'warn_error_options': 'WarnErrorOptionsV2(error=[], warn=[], silence=[])', 'target_path': 'None', 'printer_width': '80', 'write_json': 'True', 'empty': 'None', 'log_cache_events': 'False', 'introspect': 'True', 'cache_selected_only': 'False', 'fail_fast': 'False', 'debug': 'False', 'log_format': 'default', 'partial_parse': 'True', 'send_anonymous_usage_stats': 'True', 'quiet': 'False', 'warn_error': 'None', 'profiles_dir': 'C:\\Users\\anime\\.dbt', 'indirect_selection': 'eager', 'invocation_command': 'dbt init swedish_job_market --skip-profile-setup', 'use_colors': 'True', 'use_experimental_parser': 'False', 'log_path': 'logs'}
+[0m20:09:26.473359 [debug] [MainThread]: Starter project path: C:\Users\anime\snowflake-dbt-pipeline\.venv\Lib\site-packages\dbt\include\starter_project
+[0m20:09:26.514685 [info ] [MainThread]: 
+Your new dbt project "swedish_job_market" was created!
+
+For more information on how to configure the profiles.yml file,
+please consult the dbt documentation here:
+
+  https://docs.getdbt.com/docs/configure-your-profile
+
+One more thing:
+
+Need help? Don't hesitate to reach out to us via GitHub issues or on Slack:
+
+  https://community.getdbt.com/
+
+Happy modeling!
+
+[0m20:09:26.516418 [debug] [MainThread]: Command `dbt init` succeeded at 20:09:26.516178 after 0.30 seconds
+[0m20:09:26.517079 [debug] [MainThread]: Sending event: {'category': 'dbt', 'action': 'invocation', 'label': 'end', 'context': [<snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x00000202F86CDBA0>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x00000202F875E330>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x00000202F7533BD0>]}
+[0m20:09:26.517802 [debug] [MainThread]: Flushing usage events
+[0m20:09:27.393230 [debug] [MainThread]: An error was encountered while trying to flush usage events

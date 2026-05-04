@@ -1,0 +1,22 @@
+# Data files
+data/
+
+# Environment secrets
+.env
+snowflake_key.p8
+
+# dbt artifacts
+dbt_project/target/
+dbt_project/dbt_packages/
+dbt_project/logs/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# OS
+.DS_Store
+Thumbs.db

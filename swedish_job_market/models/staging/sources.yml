@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: raw
+    database: JOB_MARKET_DB
+    schema: RAW
+    tables:
+      - name: raw_job_ads
+        description: "Raw job advertisements loaded from the Swedish job market API."
+        columns:
+          - name: headline
+            description: "Job posting title. Rows with a null or blank headline are excluded in staging."
+          - name: published_at
+            description: "Timestamp when the ad was published. Cast to DATE in staging."
+          - name: work_place_city
+            description: "City of the workplace. Nulls are filled with 'Unknown' and aliased to 'city' in staging."
