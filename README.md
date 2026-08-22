@@ -1,89 +1,85 @@
-# Snowflake dbt Pipeline
+# Sweden Job Market Insights
 
 A production-grade Modern Data Stack portfolio project demonstrating end-to-end data engineering: ingestion, transformation, AI enrichment, and BI delivery.
 
-**Stack:** Python · Snowflake · dbt · Claude AI · Streamlit · GitHub Actions
-
----
+**Stack:** Python · Google BigQuery · dbt · Claude AI · Streamlit · GitHub Actions
 
 ## Architecture
 
 ```
-Local CSV Files
+JobTech API (Swedish public job search API)
       │
       ▼
 Python Ingest (scripts/ingest_data.py)
-  └─ snowflake-connector-python loads raw CSVs into Snowflake RAW schema
+  └─ Fetches live job postings across multiple search terms and loads
+     them into BigQuery's `raw` dataset via the BigQuery Python client
       │
       ▼
-Snowflake Raw Layer
-  └─ Immutable source tables; no business logic applied
+BigQuery Raw Layer (raw dataset)
+  └─ Immutable source table; no business logic applied
       │
       ▼
-dbt Transformations (dbt_project/)
-  ├─ Staging models  → clean, typed, renamed columns  (views)
-  └─ Mart models     → business aggregations           (tables)
+dbt Transformations (swedish_job_market/)
+  ├─ Staging models  → clean, typed, renamed columns  (views, `staging` dataset)
+  └─ Mart models     → skill-flagged job postings       (tables, `marts` dataset)
       │
       ▼
 AI Enrichment (scripts/ai_enrichment.py)
   └─ Claude (claude-sonnet-4-6) generates per-record insights
-     and writes them back to Snowflake as AI_ENRICHED_MART
+     and writes them back to BigQuery as an enriched table
       │
       ▼
 Streamlit (streamlit_app.py)
-  └─ Connects directly to Snowflake mart + enriched tables
+  └─ Connects directly to the BigQuery marts dataset
      to serve a live, interactive web dashboard
 ```
-
----
 
 ## Project Structure
 
 ```
-snowflake-dbt-pipeline/
-├── dbt_project/
+Sweden-Job-Market-Insights/
+├── swedish_job_market/
 │   ├── dbt_project.yml
 │   ├── models/
 │   │   ├── staging/        # Staging layer (views)
 │   │   └── marts/          # Business marts (tables)
-│   ├── seeds/              # Static reference CSVs
-│   └── macros/             # Reusable Jinja macros
+│   └── macros/             # Reusable Jinja macros, incl. schema naming
 ├── scripts/
-│   ├── ingest_data.py      # CSV → Snowflake raw loader
+│   ├── ingest_data.py      # JobTech API → BigQuery raw loader
 │   └── ai_enrichment.py    # LLM insight generation
 ├── streamlit_app.py        # Interactive web dashboard
-├── data/                   # Local CSVs (git-ignored)
+├── .github/workflows/
+│   └── daily_sync.yml      # Scheduled daily ingest + dbt run
+├── data/                   # Local scratch data (git-ignored)
 ├── requirements.txt
-└── .env                    # Secrets (git-ignored)
+├── gcp_key.json             # BigQuery service account key (git-ignored)
+└── .env                     # Secrets (git-ignored)
 ```
-
----
 
 ## Deployment
 
-The Streamlit dashboard is hosted on **Streamlit Cloud** and connects to Snowflake using a private key stored as a base64-encoded secret (`SNOWFLAKE_PRIVATE_KEY_B64`). All other credentials (`SNOWFLAKE_USER`, `SNOWFLAKE_ACCOUNT`, etc.) are set as environment variables in the Streamlit Cloud project settings.
+The Streamlit dashboard is hosted on Streamlit Cloud and connects to BigQuery using a service account, configured as a `[gcp_service_account]` block in the app's Secrets settings. Locally, the same connection is made via a service account JSON key file referenced through environment variables.
 
-Daily data refreshes are automated via **GitHub Actions**. A scheduled workflow runs the ingestion script and dbt transformations each day, keeping the Snowflake mart tables up to date so the dashboard always reflects the latest job market data without any manual intervention.
-
----
+Daily data refreshes are automated via GitHub Actions. A scheduled workflow runs the ingestion script and dbt transformations each day, keeping the BigQuery mart tables up to date so the dashboard always reflects the latest job market data without any manual intervention.
 
 ## Quick Start
 
-```bash
+```
 # 1. Install dependencies
 pip install -r requirements.txt
 
 # 2. Copy and fill in your credentials
-cp .env.example .env   # edit .env with your values
+cp .env.example .env   # edit .env with your BigQuery project ID and key path
 
-# 3. Ingest a CSV into Snowflake
-python scripts/ingest_data.py data/your_file.csv RAW_TABLE_NAME
+# 3. Ingest the latest job postings from the JobTech API
+python scripts/ingest_data.py
 
 # 4. Run dbt transformations
-cd dbt_project
+cd swedish_job_market
 dbt run
 
 # 5. Generate AI insights
+cd ..
 python scripts/ai_enrichment.py
 
 # 6. Run the dashboard locally
