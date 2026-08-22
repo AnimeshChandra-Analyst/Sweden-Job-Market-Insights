@@ -2,8 +2,8 @@ version: 2
 
 sources:
   - name: raw
-    database: JOB_MARKET_DB
-    schema: RAW
+    database: sweden-job-market-506308   # <-- replace with your actual GCP project ID
+    schema: raw                     # this is your BigQuery dataset name
     tables:
       - name: raw_job_ads
         description: "Raw job advertisements loaded from the Swedish job market API."

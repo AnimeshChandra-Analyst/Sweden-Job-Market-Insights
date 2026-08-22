@@ -1,8 +1,9 @@
 import os
 import json
 import anthropic
-import snowflake.connector
 import pandas as pd
+from google.cloud import bigquery
+from google.oauth2 import service_account
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -10,23 +11,15 @@ load_dotenv()
 client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
 
 
-def get_snowflake_connection():
-    return snowflake.connector.connect(
-        account=os.environ["SNOWFLAKE_ACCOUNT"],
-        user=os.environ["SNOWFLAKE_USER"],
-        password=os.environ["SNOWFLAKE_PASSWORD"],
-        warehouse=os.environ["SNOWFLAKE_WAREHOUSE"],
-        database=os.environ["SNOWFLAKE_DATABASE"],
-        schema=os.environ["SNOWFLAKE_SCHEMA"],
-    )
+def get_bigquery_client() -> bigquery.Client:
+    key_path = os.environ["GOOGLE_APPLICATION_CREDENTIALS"]
+    credentials = service_account.Credentials.from_service_account_file(key_path)
+    return bigquery.Client(credentials=credentials, project=os.environ["BQ_PROJECT"])
 
 
 def fetch_mart_data(query: str) -> pd.DataFrame:
-    conn = get_snowflake_connection()
-    try:
-        return pd.read_sql(query, conn)
-    finally:
-        conn.close()
+    bq_client = get_bigquery_client()
+    return bq_client.query(query).to_dataframe()
 
 
 def enrich_with_llm(records: list[dict], context: str) -> list[dict]:
@@ -59,27 +52,25 @@ def run_enrichment(query: str, context: str, output_table: str) -> None:
     enriched = enrich_with_llm(records, context)
 
     enriched_df = df.copy()
-    enriched_df["AI_INSIGHT"] = [r.get("insight", "") for r in enriched]
+    enriched_df["ai_insight"] = [r.get("insight", "") for r in enriched]
 
-    conn = get_snowflake_connection()
-    try:
-        from snowflake.connector.pandas_tools import write_pandas
+    bq_client = get_bigquery_client()
+    dataset = os.environ.get("BQ_MARTS_DATASET", "marts")
+    table_id = f"{bq_client.project}.{dataset}.{output_table.lower()}"
 
-        write_pandas(
-            conn=conn,
-            df=enriched_df,
-            table_name=output_table.upper(),
-            auto_create_table=True,
-            overwrite=True,
-        )
-        print(f"Wrote enriched data to {output_table}")
-    finally:
-        conn.close()
+    job_config = bigquery.LoadJobConfig(write_disposition="WRITE_TRUNCATE", autodetect=True)
+    load_job = bq_client.load_table_from_dataframe(enriched_df, table_id, job_config=job_config)
+    load_job.result()
+
+    print(f"Wrote enriched data to {table_id}")
 
 
 if __name__ == "__main__":
+    # This used to point at "MARTS.SAMPLE_MART", which doesn't exist anywhere
+    # in your actual pipeline -- that looked like leftover starter code.
+    # Pointed at your real mart instead:
     run_enrichment(
-        query="SELECT * FROM MARTS.SAMPLE_MART LIMIT 100",
-        context="Sales performance data summarized by region and product category.",
-        output_table="AI_ENRICHED_MART",
+        query="SELECT * FROM `marts.fct_job_skills` LIMIT 100",
+        context="Swedish job market postings summarized by skill and city.",
+        output_table="ai_enriched_mart",
     )

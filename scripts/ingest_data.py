@@ -2,11 +2,9 @@ import os
 import time
 import requests
 import pandas as pd
-import snowflake.connector
-from snowflake.connector.pandas_tools import write_pandas
-from cryptography.hazmat.primitives.serialization import load_pem_private_key
+from google.cloud import bigquery
+from google.oauth2 import service_account
 from datetime import datetime, timezone
-from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -33,35 +31,35 @@ def fetch_jobs(search_term: str, limit: int = 50) -> list[dict]:
 
 
 def flatten_hit(hit: dict, search_term: str, ingested_at: str) -> dict:
+    # NOTE: columns are lowercase here (not uppercase like the old Snowflake
+    # version). Snowflake auto-uppercases unquoted identifiers, BigQuery
+    # doesn't -- it just stores whatever case you give it. Lowercase is the
+    # BigQuery convention and matches what the dbt models expect.
     return {
-        "ID": hit.get("id", ""),
-        "HEADLINE": hit.get("headline", ""),
-        "EMPLOYER_NAME": (hit.get("employer") or {}).get("name", ""),
-        "WORK_PLACE_CITY": (hit.get("workplace_address") or {}).get("city", ""),
-        "DESCRIPTION_TEXT": (hit.get("description") or {}).get("text", ""),
-        "PUBLISHED_AT": hit.get("publication_date", ""),
-        "APPLICATION_DEADLINE": hit.get("application_deadline", ""),
-        "AD_URL": hit.get("webpage_url", ""),
-        "RELEVANCE": hit.get("relevance", None),
-        "SEARCH_TERM": search_term,
-        "INGESTED_AT": ingested_at,
+        "id": hit.get("id", ""),
+        "headline": hit.get("headline", ""),
+        "employer_name": (hit.get("employer") or {}).get("name", ""),
+        "work_place_city": (hit.get("workplace_address") or {}).get("city", ""),
+        "description_text": (hit.get("description") or {}).get("text", ""),
+        "published_at": hit.get("publication_date", ""),
+        "application_deadline": hit.get("application_deadline", ""),
+        "ad_url": hit.get("webpage_url", ""),
+        "relevance": hit.get("relevance", None),
+        "search_term": search_term,
+        "ingested_at": ingested_at,
     }
 
 
-def _load_private_key():
-    key_path = Path(__file__).parent.parent / "snowflake_key.p8"
-    return load_pem_private_key(key_path.read_bytes(), password=None)
-
-
-def get_snowflake_connection():
-    return snowflake.connector.connect(
-        account=os.environ["SNOWFLAKE_ACCOUNT"],
-        user=os.environ["SNOWFLAKE_USER"],
-        private_key=_load_private_key(),
-        warehouse=os.environ["SNOWFLAKE_WAREHOUSE"],
-        database=os.environ["SNOWFLAKE_DATABASE"],
-        schema=os.environ["SNOWFLAKE_SCHEMA"],
-    )
+def get_bigquery_client() -> bigquery.Client:
+    """
+    Locally: GOOGLE_APPLICATION_CREDENTIALS in your .env should point to the
+    path of the service-account JSON key file you downloaded from GCP.
+    In GitHub Actions: the workflow writes that same JSON to a file on disk
+    and points this env var at it the same way -- nothing else changes.
+    """
+    key_path = os.environ["GOOGLE_APPLICATION_CREDENTIALS"]
+    credentials = service_account.Credentials.from_service_account_file(key_path)
+    return bigquery.Client(credentials=credentials, project=os.environ["BQ_PROJECT"])
 
 
 def run_ingestion() -> None:
@@ -77,22 +75,24 @@ def run_ingestion() -> None:
 
     df = pd.DataFrame(all_rows)
     before = len(df)
-    df = df.drop_duplicates(subset="ID", keep="first").reset_index(drop=True)
+    df = df.drop_duplicates(subset="id", keep="first").reset_index(drop=True)
     print(f"\nDeduplication: {before} rows -> {len(df)} unique ads")
 
-    print("\nConnecting to Snowflake...")
-    conn = get_snowflake_connection()
-    try:
-        _, num_chunks, num_rows, _ = write_pandas(
-            conn=conn,
-            df=df,
-            table_name="RAW_JOB_ADS",
-            auto_create_table=True,
-            overwrite=True,
-        )
-        print(f"Loaded {num_rows} rows into RAW_JOB_ADS ({num_chunks} chunk(s))")
-    finally:
-        conn.close()
+    print("\nConnecting to BigQuery...")
+    client = get_bigquery_client()
+    dataset = os.environ.get("BQ_RAW_DATASET", "raw")
+    table_id = f"{client.project}.{dataset}.raw_job_ads"
+
+    # write_disposition="WRITE_TRUNCATE" replaces the table's contents each
+    # run -- this is the BigQuery equivalent of overwrite=True in write_pandas.
+    job_config = bigquery.LoadJobConfig(
+        write_disposition="WRITE_TRUNCATE",
+        autodetect=True,
+    )
+    load_job = client.load_table_from_dataframe(df, table_id, job_config=job_config)
+    load_job.result()  # blocks until the load finishes, and raises if it failed
+
+    print(f"Loaded {len(df)} rows into {table_id}")
 
 
 if __name__ == "__main__":

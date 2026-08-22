@@ -4,11 +4,12 @@ data/
 # Environment secrets
 .env
 snowflake_key.p8
+gcp_key.json
 
 # dbt artifacts
-dbt_project/target/
-dbt_project/dbt_packages/
-dbt_project/logs/
+swedish_job_market/target/
+swedish_job_market/dbt_packages/
+swedish_job_market/logs/
 
 # Python
 __pycache__/
@@ -20,3 +21,6 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
+
+
+.streamlit/secrets.toml

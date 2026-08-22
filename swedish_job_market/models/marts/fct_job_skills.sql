@@ -1,7 +1,10 @@
 {{ config(materialized='table') }}
 
 with base as (
-    select * from {{ ref('stg_job_ads') }}
+    select
+        *,
+        lower(description) as description_lower
+    from {{ ref('stg_job_ads') }}
 ),
 
 skills as (
@@ -16,25 +19,25 @@ skills as (
         search_term,
 
         -- Skill flags
-        description ilike '%python%'                                                         as has_python,
-        description ilike '%sql%'                                                            as has_sql,
-        (description ilike '%aws%' or description ilike '%amazon web services%')            as has_aws,
-        description ilike '%azure%'                                                          as has_azure,
-        (description ilike '%power bi%')                                                     as has_power_bi,
-        description ilike '%tableau%'                                                        as has_tableau,
-        description ilike '%excel%'                                                          as has_excel,
-        description ilike '%dbt%'                                                            as has_dbt,
-        description ilike '%snowflake%'                                                      as has_snowflake,
-        (description ilike '%bigquery%' or description ilike '%google bigquery%')           as has_bigquery,
-        description ilike '%power query%'                                                    as has_power_query,
-        (description ilike '%automation%' or description ilike '%automatisering%')          as has_automation,
-        (description ilike '%data visualization%' or description ilike '%data visualisation%' or description ilike '%datavisualisering%') as has_data_visualization,
-        (description ilike '%report%' or description ilike '%rapportering%')                as has_reports,
+        description_lower like '%python%'                                                    as has_python,
+        description_lower like '%sql%'                                                        as has_sql,
+        (description_lower like '%aws%' or description_lower like '%amazon web services%')     as has_aws,
+        description_lower like '%azure%'                                                       as has_azure,
+        description_lower like '%power bi%'                                                    as has_power_bi,
+        description_lower like '%tableau%'                                                     as has_tableau,
+        description_lower like '%excel%'                                                       as has_excel,
+        description_lower like '%dbt%'                                                         as has_dbt,
+        description_lower like '%snowflake%'                                                   as has_snowflake,
+        (description_lower like '%bigquery%' or description_lower like '%google bigquery%')    as has_bigquery,
+        description_lower like '%power query%'                                                 as has_power_query,
+        (description_lower like '%automation%' or description_lower like '%automatisering%')   as has_automation,
+        (description_lower like '%data visualization%' or description_lower like '%data visualisation%' or description_lower like '%datavisualisering%') as has_data_visualization,
+        (description_lower like '%report%' or description_lower like '%rapportering%')         as has_reports,
 
         -- Insight flags
-        (description ilike '%remote%' or description ilike '%distans%' or description ilike '%hemifrån%') as is_remote,
-        (description ilike '%senior%' or description ilike '%lead%' or description ilike '%erfaren%')      as is_senior,
-        (description ilike '%junior%' or description ilike '%entry%' or description ilike '%trainee%')     as is_junior
+        (description_lower like '%remote%' or description_lower like '%distans%' or description_lower like '%hemifrån%') as is_remote,
+        (description_lower like '%senior%' or description_lower like '%lead%' or description_lower like '%erfaren%')      as is_senior,
+        (description_lower like '%junior%' or description_lower like '%entry%' or description_lower like '%trainee%')     as is_junior
 
     from base
 )
