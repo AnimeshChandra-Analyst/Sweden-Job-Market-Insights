@@ -4,30 +4,73 @@ import requests
 import pandas as pd
 from google.cloud import bigquery
 from google.oauth2 import service_account
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from dotenv import load_dotenv
 
 load_dotenv()
 
 API_URL = "https://jobsearch.api.jobtechdev.se/search"
 
+# Only keep postings published within this many days. This is what actually
+# keeps the dashboard "recent" -- the API itself does NOT filter or sort by
+# date by default, it ranks by relevance to the search term, so without this
+# a 5-month-old posting can rank just as high as one from today. Tune this
+# number if you want a wider or narrower window.
+MAX_AGE_DAYS = 30
+
+# How many pages of up to 50 results to pull per search term before giving
+# up. This exists so a popular term (e.g. "Data Engineer") isn't silently
+# capped at just the top 50 most *relevant* results -- we look further into
+# the list so genuinely recent postings that rank lower on relevance still
+# get a chance to be seen, before the recency filter below decides what
+# actually stays.
+MAX_PAGES = 3
+PAGE_SIZE = 50
+
 SEARCH_TERMS = [
     "Data Analyst",
     "Data Engineer",
+    "Analytics Engineer",
+    "BI Analyst",
     "BI Developer",
-    "Business Intelligence Analyst",
-    "Business Analyst",
-    "Market Analyst",
     "Market Intelligence Analyst",
+    "Marketing Analyst",
+    "Commercial Analyst",
+    "Digital Analyst",
+    "Data Scientist",
+    "Product Analyst",
+    "Consumer Analyst",
+    "Junior Data Analyst",
 ]
 
 
-def fetch_jobs(search_term: str, limit: int = 50) -> list[dict]:
-    resp = requests.get(API_URL, params={"q": search_term, "limit": limit}, timeout=30)
-    resp.raise_for_status()
-    hits = resp.json().get("hits", [])
-    print(f"  '{search_term}': {len(hits)} ads fetched")
-    return hits
+def fetch_jobs(search_term: str) -> list[dict]:
+    all_hits: list[dict] = []
+    offset = 0
+
+    for page in range(MAX_PAGES):
+        resp = requests.get(
+            API_URL,
+            params={"q": search_term, "limit": PAGE_SIZE, "offset": offset},
+            timeout=30,
+        )
+        resp.raise_for_status()
+        hits = resp.json().get("hits", [])
+
+        if not hits:
+            break
+
+        all_hits.extend(hits)
+
+        if len(hits) < PAGE_SIZE:
+            # Fewer results than we asked for means we've reached the end
+            break
+
+        offset += PAGE_SIZE
+        time.sleep(0.3)  # polite rate limiting between pages
+
+    print(f"  '{search_term}': {len(all_hits)} ads fetched (before recency filter)")
+    return all_hits
 
 
 def flatten_hit(hit: dict, search_term: str, ingested_at: str) -> dict:
@@ -77,6 +120,16 @@ def run_ingestion() -> None:
     before = len(df)
     df = df.drop_duplicates(subset="id", keep="first").reset_index(drop=True)
     print(f"\nDeduplication: {before} rows -> {len(df)} unique ads")
+
+    # Drop anything older than MAX_AGE_DAYS. The API's own relevance-based
+    # ranking has no concept of "recent" -- this is the step that actually
+    # enforces it, based on the real published date rather than trusting
+    # search rank.
+    published_parsed = pd.to_datetime(df["published_at"], errors="coerce", utc=True)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=MAX_AGE_DAYS)
+    before_recency = len(df)
+    df = df[published_parsed >= cutoff].reset_index(drop=True)
+    print(f"Recency filter (last {MAX_AGE_DAYS} days): {before_recency} rows -> {len(df)} rows")
 
     print("\nConnecting to BigQuery...")
     client = get_bigquery_client()

@@ -25,6 +25,16 @@ staged as (
     from source
     where headline is not null
       and trim(headline) <> ''
+      -- Keep only headlines matching the specific role types we actually
+      -- want to track. Tune this list if you notice a relevant role type
+      -- getting filtered out, or noise still slipping through.
+      and (
+        lower(headline) like '%analyst%'
+        or lower(headline) like '%analytics%'
+        or lower(headline) like '%data scientist%'
+        or lower(headline) like '%data engineer%'
+        or lower(headline) like '%bi developer%'
+      )
 )
 
 select * from staged
