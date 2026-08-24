@@ -172,7 +172,7 @@ st.altair_chart(
 # ── Latest Job Postings ───────────────────────────────────────────────────────
 st.subheader("Latest Job Postings")
 st.dataframe(
-    filtered_df[["headline", "employer_name", "city", "published_date", "relevance"]]
+    filtered_df[["headline", "employer_name", "city", "published_date"]]
     .sort_values("published_date", ascending=False)
     .head(15),
     use_container_width=True,
